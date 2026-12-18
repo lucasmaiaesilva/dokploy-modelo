@@ -1,0 +1,10 @@
+# Só o HTML e os metadados Git necessários para resolver o HEAD entram no build.
+**
+!index.html
+!.git
+.git/**
+!.git/HEAD
+!.git/packed-refs
+!.git/refs
+!.git/refs/heads
+!.git/refs/heads/**

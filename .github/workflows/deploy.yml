@@ -1,0 +1,53 @@
+name: Deploy no Dokploy
+
+'on':
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/master' && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    concurrency:
+      group: deploy-dokploy-master
+      cancel-in-progress: false
+
+    steps:
+      - name: Conectar à Tailscale
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ vars.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:ci
+
+      - name: Solicitar deploy
+        shell: bash
+        env:
+          DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
+        run: |
+          if [[ -z "$DOKPLOY_WEBHOOK_URL" ]]; then
+            echo "Configure o secret DOKPLOY_WEBHOOK_URL."
+            exit 1
+          fi
+
+          if ! status=$(curl --disable --silent --output /dev/null \
+              --write-out '%{http_code}' --connect-timeout 10 --max-time 30 \
+              --proto '=http,https' --noproxy '*' --globoff \
+              --header 'Content-Type: application/json' \
+              --header 'X-GitHub-Event: push' \
+              --data '{"ref":"refs/heads/master"}' \
+              --url "$DOKPLOY_WEBHOOK_URL"); then
+            echo "Falha na conexão com o webhook do Dokploy."
+            exit 1
+          fi
+
+          case "$status" in
+            2[0-9][0-9]) echo "Webhook aceito (HTTP $status). Acompanhe o build no Dokploy." ;;
+            *) echo "Webhook recusado (HTTP $status)."; exit 1 ;;
+          esac
